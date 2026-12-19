@@ -1,0 +1,76 @@
+name: 每日白天定時更新匯率
+
+on:
+  schedule:
+    # 台灣時間 (UTC+8) 08:00, 11:00, 14:00, 17:00, 20:00
+    # 對應 UTC 時間為 00:00, 03:00, 06:00, 09:00, 12:00
+    - cron: '0 0,3,6,9,12 * * *'
+  workflow_dispatch: # 允許在 GitHub 網頁手動立即觸發測試
+
+permissions:
+  contents: write
+
+jobs:
+  update-rates:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 取得專案檔案
+        uses: actions/checkout@v4
+
+      - name: 抓取最新匯率並寫入 rates.json
+        env:
+          API_KEY: ${{ secrets.EXCHANGE_API_KEY }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const FILE = "rates.json";
+            const MAX_POINTS = 35; // 保留近 7 天（每日 5 次）
+
+            async function run() {
+              const apiKey = process.env.API_KEY;
+              if (!apiKey) throw new Error("找不到 EXCHANGE_API_KEY");
+
+              const res = await fetch(`https://v6.exchangerate-api.com/v6/${apiKey}/latest/TWD`);
+              if (!res.ok) throw new Error(`HTTP 錯誤: ${res.status}`);
+              const json = await res.json();
+
+              if (json.result !== "success" || !json.conversion_rates?.JPY || !json.conversion_rates?.CNY) {
+                throw new Error("API 回傳格式錯誤: " + (json["error-type"] || "unknown"));
+              }
+
+              const jpyToTwd = Number((1 / json.conversion_rates.JPY).toFixed(6));
+              const cnyToTwd = Number((1 / json.conversion_rates.CNY).toFixed(6));
+              const nowIso = new Date().toISOString();
+
+              let data = { updatedAt: nowIso, latest: { jpyToTwd, cnyToTwd }, history: [] };
+              if (fs.existsSync(FILE)) {
+                try {
+                  const existing = JSON.parse(fs.readFileSync(FILE, "utf8"));
+                  if (Array.isArray(existing.history)) {
+                    data.history = existing.history;
+                  }
+                } catch (e) {
+                  console.warn("舊的 rates.json 無法解析，將重新建立");
+                }
+              }
+
+              data.history.push({ jpyToTwd, cnyToTwd, fetchedAt: nowIso });
+              data.history = data.history.slice(-MAX_POINTS);
+
+              fs.writeFileSync(FILE, JSON.stringify(data, null, 2) + "\n", "utf8");
+              console.log("匯率更新成功:", data.latest);
+            }
+
+            run().catch((err) => {
+              console.error(err);
+              process.exit(1);
+            });
+          '
+
+      - name: 自動提交並推送回 GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add rates.json
+          git diff --staged --quiet || git commit -m "chore: 自動更新匯率資料"
+          git push

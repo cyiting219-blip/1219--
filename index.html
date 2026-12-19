@@ -3,19 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>日幣即時匯率與消費稅計算機</title>
+  <title>日幣 & 淘寶人民幣即時匯率計算機</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💱</text></svg>" />
   <style>
     :root {
       --bg: #f4f6f9;
       --card: #ffffff;
       --primary: #2563eb;
-      --primary-hover: #1d4ed8;
+      --accent-bg: #eff6ff;
+      --accent-border: #bfdbfe;
       --text: #1e293b;
       --muted: #64748b;
       --border: #e2e8f0;
-      --accent-bg: #eff6ff;
       --success: #16a34a;
       --warning: #d97706;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --warn-text: #92400e;
+    }
+
+    body.theme-cny {
+      --primary: #ea580c;
+      --accent-bg: #fff7ed;
+      --accent-border: #fed7aa;
     }
 
     * {
@@ -45,19 +55,49 @@
     }
 
     h1 {
-      font-size: 1.35rem;
+      font-size: 1.3rem;
       font-weight: 700;
       text-align: center;
       margin-bottom: 16px;
     }
 
-    /* 匯率狀態列 */
+    /* 主頁籤切換 */
+    .main-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: #f1f5f9;
+      padding: 5px;
+      border-radius: 14px;
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 10px 8px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .tab-btn.active {
+      background: #ffffff;
+      color: var(--primary);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+    }
+
+    /* 匯率資訊區 */
     .rate-box {
       background: var(--accent-bg);
-      border: 1px solid #bfdbfe;
+      border: 1px solid var(--accent-border);
       border-radius: 14px;
       padding: 14px 16px;
       margin-bottom: 20px;
+      transition: background 0.2s, border-color 0.2s;
     }
 
     .rate-top {
@@ -76,7 +116,7 @@
     .refresh-btn {
       background: #ffffff;
       color: var(--primary);
-      border: 1px solid #bfdbfe;
+      border: 1px solid var(--accent-border);
       border-radius: 8px;
       padding: 5px 10px;
       font-size: 0.8rem;
@@ -115,7 +155,14 @@
       background: var(--warning);
     }
 
-    /* 模式與稅率切換 */
+    .panel {
+      display: none;
+    }
+
+    .panel.active {
+      display: block;
+    }
+
     .section-label {
       font-size: 0.85rem;
       font-weight: 600;
@@ -166,12 +213,15 @@
       color: var(--primary);
     }
 
-    /* 金額輸入區 */
     .input-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 12px;
-      margin-bottom: 20px;
+      margin-bottom: 14px;
+    }
+
+    .input-single {
+      margin-bottom: 18px;
     }
 
     .input-group label {
@@ -198,7 +248,7 @@
     .input-wrap input {
       width: 100%;
       padding: 12px 12px 12px 30px;
-      font-size: 1.1rem;
+      font-size: 1.05rem;
       font-weight: 600;
       border: 1.5px solid var(--border);
       border-radius: 12px;
@@ -210,7 +260,6 @@
       border-color: var(--primary);
     }
 
-    /* 計算結果卡片 */
     .result-card {
       background: #f8fafc;
       border: 1px solid var(--border);
@@ -250,27 +299,43 @@
       text-align: right;
     }
 
-    .val-jpy {
+    .val-main {
       font-size: 1rem;
       font-weight: 700;
       color: var(--text);
     }
 
-    .val-twd {
+    .val-sub {
       font-size: 0.85rem;
       color: var(--muted);
       margin-top: 2px;
     }
 
-    .result-row.highlight .val-jpy {
+    .result-row.highlight .val-main {
       font-size: 1.25rem;
       color: var(--primary);
     }
 
-    .result-row.highlight .val-twd {
+    .result-row.highlight .val-sub {
       font-size: 0.95rem;
       font-weight: 600;
       color: var(--text);
+    }
+
+    .customs-alert {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      border-radius: 10px;
+      color: var(--warn-text);
+      font-size: 0.8rem;
+      line-height: 1.5;
+    }
+
+    .customs-alert.show {
+      display: block;
     }
 
     .schedule-note {
@@ -284,13 +349,19 @@
 </head>
 <body>
   <div class="container">
-    <h1>🇯🇵 日幣即時匯率 & 消費稅計算機</h1>
+    <h1>💱 即時匯率與購物稅費計算機</h1>
+
+    <!-- 幣別主頁籤 -->
+    <div class="main-tabs" id="mainTabs">
+      <button class="tab-btn active" data-tab="jpy" type="button">🇯🇵 日本消費稅</button>
+      <button class="tab-btn" data-tab="cny" type="button">🇨🇳 淘寶人民幣</button>
+    </div>
 
     <!-- 匯率資訊區 -->
     <div class="rate-box">
       <div class="rate-top">
         <div class="rate-value" id="rateDisplay">1 JPY ≈ -- TWD</div>
-        <button class="refresh-btn" id="manualRefreshBtn">立即更新</button>
+        <button class="refresh-btn" id="manualRefreshBtn" type="button">立即更新</button>
       </div>
       <div class="rate-meta">
         <div>
@@ -301,76 +372,151 @@
       </div>
     </div>
 
-    <!-- 計算模式 -->
-    <span class="section-label">1. 選擇標價模式</span>
-    <div class="segmented" id="modeGroup">
-      <button class="seg-btn active" data-mode="add">
-        未稅 → 含稅
-        <span>標價為「税抜」</span>
-      </button>
-      <button class="seg-btn" data-mode="extract">
-        含稅 → 未稅
-        <span>標價為「税込」/ 退稅</span>
-      </button>
+    <!-- ================= 日本面板 ================= -->
+    <div class="panel active" id="panelJpy">
+      <span class="section-label">1. 選擇標價模式</span>
+      <div class="segmented" id="jpyModeGroup">
+        <button class="seg-btn active" data-mode="add" type="button">
+          未稅 → 含稅
+          <span>標價為「税抜」</span>
+        </button>
+        <button class="seg-btn" data-mode="extract" type="button">
+          含稅 → 未稅
+          <span>標價為「税込」/ 退稅</span>
+        </button>
+      </div>
+
+      <span class="section-label">2. 選擇日本消費稅率</span>
+      <div class="segmented three" id="jpyTaxGroup">
+        <button class="seg-btn active" data-tax="10" type="button">
+          10%
+          <span>一般消費</span>
+        </button>
+        <button class="seg-btn" data-tax="8" type="button">
+          8%
+          <span>食品外帶</span>
+        </button>
+        <button class="seg-btn" data-tax="0" type="button">
+          0%
+          <span>免稅</span>
+        </button>
+      </div>
+
+      <div class="input-grid">
+        <div class="input-group">
+          <label for="inputJpy" id="jpyLabel">輸入日幣（未稅）</label>
+          <div class="input-wrap">
+            <span class="symbol">¥</span>
+            <input type="number" id="inputJpy" placeholder="1000" min="0" step="any" inputmode="decimal" />
+          </div>
+        </div>
+        <div class="input-group">
+          <label for="inputJpyTwd" id="jpyTwdLabel">或輸入台幣（未稅）</label>
+          <div class="input-wrap">
+            <span class="symbol">$</span>
+            <input type="number" id="inputJpyTwd" placeholder="0" min="0" step="any" inputmode="decimal" />
+          </div>
+        </div>
+      </div>
+
+      <div class="result-card">
+        <div class="result-row">
+          <div class="result-label">未稅金額</div>
+          <div class="result-values">
+            <div class="val-main" id="resJpyBase">¥ 0</div>
+            <div class="val-sub" id="resJpyBaseTwd">NT$ 0</div>
+          </div>
+        </div>
+        <div class="result-row">
+          <div class="result-label" id="jpyTaxResultLabel">消費稅額 (10%)</div>
+          <div class="result-values">
+            <div class="val-main" id="resJpyTax">¥ 0</div>
+            <div class="val-sub" id="resJpyTaxTwd">NT$ 0</div>
+          </div>
+        </div>
+        <div class="result-row highlight">
+          <div class="result-label">含稅總額</div>
+          <div class="result-values">
+            <div class="val-main" id="resJpyTotal">¥ 0</div>
+            <div class="val-sub" id="resJpyTotalTwd">NT$ 0</div>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <!-- 日本消費稅率 -->
-    <span class="section-label">2. 選擇日本消費稅率</span>
-    <div class="segmented three" id="taxGroup">
-      <button class="seg-btn active" data-tax="10">
-        10%
-        <span>一般消費</span>
-      </button>
-      <button class="seg-btn" data-tax="8">
-        8%
-        <span>食品外帶</span>
-      </button>
-      <button class="seg-btn" data-tax="0">
-        0%
-        <span>免稅</span>
-      </button>
-    </div>
+    <!-- ================= 淘寶／中國面板 ================= -->
+    <div class="panel" id="panelCny">
+      <span class="section-label">1. 選擇淘寶／網購付款手續費</span>
+      <div class="segmented" id="cnyFeeGroup">
+        <button class="seg-btn active" data-fee="4.5" type="button">
+          4.5%
+          <span>淘寶3% + 海外刷卡1.5%</span>
+        </button>
+        <button class="seg-btn" data-fee="3" type="button">
+          3%
+          <span>僅淘寶刷卡手續費</span>
+        </button>
+        <button class="seg-btn" data-fee="1" type="button">
+          1%
+          <span>轉帳 / 街口 / 超商</span>
+        </button>
+        <button class="seg-btn" data-fee="0" type="button">
+          0%
+          <span>純匯率 / 免手續費</span>
+        </button>
+      </div>
 
-    <!-- 金額輸入 -->
-    <div class="input-grid">
-      <div class="input-group">
-        <label for="inputJpy" id="jpyLabel">輸入日幣（未稅）</label>
+      <div class="input-grid">
+        <div class="input-group">
+          <label for="inputCny">商品金額（人民幣）</label>
+          <div class="input-wrap">
+            <span class="symbol">¥</span>
+            <input type="number" id="inputCny" placeholder="99" min="0" step="any" inputmode="decimal" />
+          </div>
+        </div>
+        <div class="input-group">
+          <label for="inputCnyTwd">或輸入台幣（商品）</label>
+          <div class="input-wrap">
+            <span class="symbol">$</span>
+            <input type="number" id="inputCnyTwd" placeholder="0" min="0" step="any" inputmode="decimal" />
+          </div>
+        </div>
+      </div>
+
+      <div class="input-group input-single">
+        <label for="inputCnyShipping">運費 / 集運費（選填，人民幣）</label>
         <div class="input-wrap">
           <span class="symbol">¥</span>
-          <input type="number" id="inputJpy" placeholder="1000" min="0" step="any" inputmode="decimal" />
+          <input type="number" id="inputCnyShipping" placeholder="0" min="0" step="any" inputmode="decimal" />
         </div>
       </div>
-      <div class="input-group">
-        <label for="inputTwd" id="twdLabel">或輸入台幣（未稅）</label>
-        <div class="input-wrap">
-          <span class="symbol">$</span>
-          <input type="number" id="inputTwd" placeholder="0" min="0" step="any" inputmode="decimal" />
-        </div>
-      </div>
-    </div>
 
-    <!-- 計算結果 -->
-    <div class="result-card">
-      <div class="result-row">
-        <div class="result-label">未稅金額</div>
-        <div class="result-values">
-          <div class="val-jpy" id="resBaseJpy">¥ 0</div>
-          <div class="val-twd" id="resBaseTwd">NT$ 0</div>
+      <div class="result-card">
+        <div class="result-row">
+          <div class="result-label">商品 + 運費小計</div>
+          <div class="result-values">
+            <div class="val-main" id="resCnySub">¥ 0</div>
+            <div class="val-sub" id="resCnySubTwd">NT$ 0</div>
+          </div>
+        </div>
+        <div class="result-row">
+          <div class="result-label" id="cnyFeeResultLabel">付款手續費 (4.5%)</div>
+          <div class="result-values">
+            <div class="val-main" id="resCnyFee">¥ 0</div>
+            <div class="val-sub" id="resCnyFeeTwd">NT$ 0</div>
+          </div>
+        </div>
+        <div class="result-row highlight">
+          <div class="result-label">預估實付總額</div>
+          <div class="result-values">
+            <div class="val-main" id="resCnyTotalTwd">NT$ 0</div>
+            <div class="val-sub" id="resCnyTotal">¥ 0</div>
+          </div>
         </div>
       </div>
-      <div class="result-row">
-        <div class="result-label" id="taxResultLabel">消費稅額 (10%)</div>
-        <div class="result-values">
-          <div class="val-jpy" id="resTaxJpy">¥ 0</div>
-          <div class="val-twd" id="resTaxTwd">NT$ 0</div>
-        </div>
-      </div>
-      <div class="result-row highlight">
-        <div class="result-label">含稅總額</div>
-        <div class="result-values">
-          <div class="val-jpy" id="resTotalJpy">¥ 0</div>
-          <div class="val-twd" id="resTotalTwd">NT$ 0</div>
-        </div>
+
+      <div class="customs-alert" id="customsAlert">
+        ⚠️ 提醒：商品加運費已超過 <strong>NT$ 2,000</strong>，包裹進口台灣時可能需繳納關稅與 5% 營業稅（每人每半年享 6 次免稅額度）。
       </div>
     </div>
 
@@ -382,39 +528,59 @@
   <script>
     // ================= 設定區 =================
     const API_KEY = "e16d841cf6241dcf5475f70d";
-    const API_URL = `https://v6.exchangerate-api.com/v6/${API_KEY}/latest/JPY`;
-    const CACHE_KEY = "jpy_twd_rate_cache_v1";
-    const FALLBACK_RATE = 0.215; // 離線備用匯率
-
-    // 白天 12 小時內固定 5 個抓取整點（08:00 ~ 20:00，每 3 小時一次）
+    // 以 TWD 為基準，單次呼叫即可同時取得 JPY 與 CNY 匯率
+    const API_URL = `https://v6.exchangerate-api.com/v6/${API_KEY}/latest/TWD`;
+    const CACHE_KEY = "fx_jpy_cny_twd_cache_v2";
+    const FALLBACK_RATES = { jpyToTwd: 0.215, cnyToTwd: 4.50 };
     const DAYTIME_SLOTS = [8, 11, 14, 17, 20];
 
     // ================= 狀態區 =================
-    let currentRate = FALLBACK_RATE;
-    let calcMode = "add"; // "add" (未稅->含稅) | "extract" (含稅->未稅)
-    let taxRate = 10;     // 10 | 8 | 0
-    let lastEdited = "jpy";
+    let rates = { ...FALLBACK_RATES };
+    let activeTab = "jpy"; // "jpy" | "cny"
 
-    // DOM 元素
+    // 日本狀態
+    let jpyCalcMode = "add";
+    let jpyTaxRate = 10;
+    let jpyLastEdited = "jpy";
+
+    // 淘寶狀態
+    let cnyFeeRate = 4.5;
+    let cnyLastEdited = "cny";
+
+    // 共用 DOM
     const rateDisplay = document.getElementById("rateDisplay");
     const statusDot = document.getElementById("statusDot");
     const statusText = document.getElementById("statusText");
     const nextSlotText = document.getElementById("nextSlotText");
     const manualRefreshBtn = document.getElementById("manualRefreshBtn");
+
+    // 日本 DOM
     const inputJpy = document.getElementById("inputJpy");
-    const inputTwd = document.getElementById("inputTwd");
+    const inputJpyTwd = document.getElementById("inputJpyTwd");
     const jpyLabel = document.getElementById("jpyLabel");
-    const twdLabel = document.getElementById("twdLabel");
-    const taxResultLabel = document.getElementById("taxResultLabel");
+    const jpyTwdLabel = document.getElementById("jpyTwdLabel");
+    const jpyTaxResultLabel = document.getElementById("jpyTaxResultLabel");
+    const resJpyBase = document.getElementById("resJpyBase");
+    const resJpyBaseTwd = document.getElementById("resJpyBaseTwd");
+    const resJpyTax = document.getElementById("resJpyTax");
+    const resJpyTaxTwd = document.getElementById("resJpyTaxTwd");
+    const resJpyTotal = document.getElementById("resJpyTotal");
+    const resJpyTotalTwd = document.getElementById("resJpyTotalTwd");
 
-    const resBaseJpy = document.getElementById("resBaseJpy");
-    const resBaseTwd = document.getElementById("resBaseTwd");
-    const resTaxJpy = document.getElementById("resTaxJpy");
-    const resTaxTwd = document.getElementById("resTaxTwd");
-    const resTotalJpy = document.getElementById("resTotalJpy");
-    const resTotalTwd = document.getElementById("resTotalTwd");
+    // 淘寶 DOM
+    const inputCny = document.getElementById("inputCny");
+    const inputCnyTwd = document.getElementById("inputCnyTwd");
+    const inputCnyShipping = document.getElementById("inputCnyShipping");
+    const cnyFeeResultLabel = document.getElementById("cnyFeeResultLabel");
+    const resCnySub = document.getElementById("resCnySub");
+    const resCnySubTwd = document.getElementById("resCnySubTwd");
+    const resCnyFee = document.getElementById("resCnyFee");
+    const resCnyFeeTwd = document.getElementById("resCnyFeeTwd");
+    const resCnyTotalTwd = document.getElementById("resCnyTotalTwd");
+    const resCnyTotal = document.getElementById("resCnyTotal");
+    const customsAlert = document.getElementById("customsAlert");
 
-    // ================= 時段排程工具 =================
+    // ================= 排程與快取 =================
     function formatLocalDate(date) {
       const y = date.getFullYear();
       const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -428,12 +594,10 @@
       return `${h}:${m}`;
     }
 
-    // 計算目前所屬的排程時段 ID 與下一個抓取時段
     function getSlotInfo(now = new Date()) {
       const hour = now.getHours();
       const todayStr = formatLocalDate(now);
 
-      // 凌晨 00:00 ~ 07:59：沿用前一天 20:00 的時段，不主動抓取
       if (hour < DAYTIME_SLOTS[0]) {
         const yesterday = new Date(now);
         yesterday.setDate(now.getDate() - 1);
@@ -443,14 +607,13 @@
         };
       }
 
-      // 找出目前時間已過或正處於的最新白天時段
       let activeHour = DAYTIME_SLOTS[0];
       let nextHour = null;
 
       for (let i = 0; i < DAYTIME_SLOTS.length; i++) {
         if (hour >= DAYTIME_SLOTS[i]) {
           activeHour = DAYTIME_SLOTS[i];
-          nextHour = DAYTIME_SLOTS[i + 1] ?? null;
+          nextHour = DAYTIME_SLOTS[i + 1] !== undefined ? DAYTIME_SLOTS[i + 1] : null;
         }
       }
 
@@ -468,7 +631,7 @@
       try {
         const raw = localStorage.getItem(CACHE_KEY);
         return raw ? JSON.parse(raw) : null;
-      } catch {
+      } catch (e) {
         return null;
       }
     }
@@ -481,8 +644,15 @@
       }
     }
 
-    // ================= 抓取匯率 =================
-    async function fetchRate(slotId, isManual = false) {
+    function renderRateDisplay() {
+      if (activeTab === "jpy") {
+        rateDisplay.textContent = `1 JPY ≈ ${rates.jpyToTwd.toFixed(4)} TWD`;
+      } else {
+        rateDisplay.textContent = `1 CNY ≈ ${rates.cnyToTwd.toFixed(4)} TWD`;
+      }
+    }
+
+    async function fetchRates(slotId, isManual = false) {
       manualRefreshBtn.disabled = true;
       statusText.textContent = "正在更新最新匯率...";
 
@@ -491,35 +661,43 @@
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
 
-        if (json.result !== "success" || !json.conversion_rates?.TWD) {
+        if (
+          json.result !== "success" ||
+          !json.conversion_rates ||
+          !json.conversion_rates.JPY ||
+          !json.conversion_rates.CNY
+        ) {
           throw new Error(json["error-type"] || "API 回傳格式錯誤");
         }
 
-        const rate = json.conversion_rates.TWD;
+        const jpyToTwd = 1 / json.conversion_rates.JPY;
+        const cnyToTwd = 1 / json.conversion_rates.CNY;
         const now = new Date();
+
         const cacheData = {
-          rate,
+          jpyToTwd,
+          cnyToTwd,
           slotId,
           fetchedAt: now.toISOString()
         };
 
-        currentRate = rate;
+        rates = { jpyToTwd, cnyToTwd };
         saveCache(cacheData);
         updateRateUI(cacheData, true, isManual ? "手動更新完成" : "已依排程更新");
-        calculate();
+        calculateAll();
       } catch (err) {
         console.error("匯率抓取失敗：", err);
         const cache = loadCache();
-        if (cache?.rate) {
-          currentRate = cache.rate;
+        if (cache && cache.jpyToTwd && cache.cnyToTwd) {
+          rates = { jpyToTwd: cache.jpyToTwd, cnyToTwd: cache.cnyToTwd };
           updateRateUI(cache, false, "連線失敗，使用快取匯率");
         } else {
-          currentRate = FALLBACK_RATE;
-          rateDisplay.textContent = `1 JPY ≈ ${currentRate.toFixed(4)} TWD`;
+          rates = { ...FALLBACK_RATES };
+          renderRateDisplay();
           statusDot.classList.add("offline");
           statusText.textContent = "連線失敗，目前使用備用匯率";
         }
-        calculate();
+        calculateAll();
       } finally {
         manualRefreshBtn.disabled = false;
       }
@@ -528,53 +706,51 @@
     function updateRateUI(cacheData, isOnline, prefixText) {
       const fetchedDate = new Date(cacheData.fetchedAt);
       const slotInfo = getSlotInfo();
-      rateDisplay.textContent = `1 JPY ≈ ${cacheData.rate.toFixed(4)} TWD`;
+      renderRateDisplay();
       statusDot.classList.toggle("offline", !isOnline);
       statusText.textContent = `${prefixText}（${formatLocalDate(fetchedDate)} ${formatTime(fetchedDate)}）`;
       nextSlotText.textContent = `下次排程更新：${slotInfo.nextSlotLabel}`;
     }
 
-    // 檢查是否需要依排程更新
     function checkScheduleAndSync() {
       const slotInfo = getSlotInfo();
       nextSlotText.textContent = `下次排程更新：${slotInfo.nextSlotLabel}`;
       const cache = loadCache();
 
-      if (cache?.rate) {
-        currentRate = cache.rate;
+      if (cache && cache.jpyToTwd && cache.cnyToTwd) {
+        rates = { jpyToTwd: cache.jpyToTwd, cnyToTwd: cache.cnyToTwd };
         updateRateUI(cache, true, "使用本時段快取");
-        calculate();
+        calculateAll();
       }
 
-      // 沒有快取，或已進入新的白天時段 -> 觸發 API 抓取
       if (!cache || cache.slotId !== slotInfo.activeSlotId) {
-        fetchRate(slotInfo.activeSlotId, false);
+        fetchRates(slotInfo.activeSlotId, false);
       }
     }
 
-    // ================= 計算邏輯 =================
-    function formatNum(num, decimals = 0) {
+    // ================= 格式化與計算 =================
+    function formatNum(num, maxDecimals = 0) {
       return Number(num).toLocaleString("zh-TW", {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals
+        minimumFractionDigits: 0,
+        maximumFractionDigits: maxDecimals
       });
     }
 
-    function calculate() {
+    function calculateJpy() {
       let inputAmountJpy = 0;
 
-      if (lastEdited === "jpy") {
+      if (jpyLastEdited === "jpy") {
         const val = parseFloat(inputJpy.value);
         if (!isNaN(val) && val >= 0) {
           inputAmountJpy = val;
-          inputTwd.value = val === 0 ? "" : (val * currentRate).toFixed(1);
+          inputJpyTwd.value = val === 0 ? "" : (val * rates.jpyToTwd).toFixed(1);
         } else {
-          inputTwd.value = "";
+          inputJpyTwd.value = "";
         }
       } else {
-        const val = parseFloat(inputTwd.value);
+        const val = parseFloat(inputJpyTwd.value);
         if (!isNaN(val) && val >= 0) {
-          inputAmountJpy = val / currentRate;
+          inputAmountJpy = val / rates.jpyToTwd;
           inputJpy.value = val === 0 ? "" : Math.round(inputAmountJpy);
         } else {
           inputJpy.value = "";
@@ -585,76 +761,161 @@
       let taxJpy = 0;
       let totalJpy = 0;
 
-      if (calcMode === "add") {
+      if (jpyCalcMode === "add") {
         baseJpy = inputAmountJpy;
-        taxJpy = baseJpy * (taxRate / 100);
+        taxJpy = baseJpy * (jpyTaxRate / 100);
         totalJpy = baseJpy + taxJpy;
       } else {
         totalJpy = inputAmountJpy;
-        baseJpy = totalJpy / (1 + taxRate / 100);
+        baseJpy = totalJpy / (1 + jpyTaxRate / 100);
         taxJpy = totalJpy - baseJpy;
       }
 
-      resBaseJpy.textContent = `¥ ${formatNum(Math.round(baseJpy))}`;
-      resBaseTwd.textContent = `NT$ ${formatNum(Math.round(baseJpy * currentRate))}`;
+      resJpyBase.textContent = `¥ ${formatNum(Math.round(baseJpy), 0)}`;
+      resJpyBaseTwd.textContent = `NT$ ${formatNum(Math.round(baseJpy * rates.jpyToTwd), 0)}`;
 
-      resTaxJpy.textContent = `¥ ${formatNum(Math.round(taxJpy))}`;
-      resTaxTwd.textContent = `NT$ ${formatNum(Math.round(taxJpy * currentRate))}`;
+      resJpyTax.textContent = `¥ ${formatNum(Math.round(taxJpy), 0)}`;
+      resJpyTaxTwd.textContent = `NT$ ${formatNum(Math.round(taxJpy * rates.jpyToTwd), 0)}`;
 
-      resTotalJpy.textContent = `¥ ${formatNum(Math.round(totalJpy))}`;
-      resTotalTwd.textContent = `NT$ ${formatNum(Math.round(totalJpy * currentRate))}`;
+      resJpyTotal.textContent = `¥ ${formatNum(Math.round(totalJpy), 0)}`;
+      resJpyTotalTwd.textContent = `NT$ ${formatNum(Math.round(totalJpy * rates.jpyToTwd), 0)}`;
     }
 
-    function updateLabels() {
-      const modeText = calcMode === "add" ? "未稅" : "含稅";
+    function calculateCny() {
+      let goodsCny = 0;
+
+      if (cnyLastEdited === "cny") {
+        const val = parseFloat(inputCny.value);
+        if (!isNaN(val) && val >= 0) {
+          goodsCny = val;
+          inputCnyTwd.value = val === 0 ? "" : (val * rates.cnyToTwd).toFixed(1);
+        } else {
+          inputCnyTwd.value = "";
+        }
+      } else {
+        const val = parseFloat(inputCnyTwd.value);
+        if (!isNaN(val) && val >= 0) {
+          goodsCny = val / rates.cnyToTwd;
+          inputCny.value = val === 0 ? "" : goodsCny.toFixed(2);
+        } else {
+          inputCny.value = "";
+        }
+      }
+
+      const shipVal = parseFloat(inputCnyShipping.value);
+      const shippingCny = !isNaN(shipVal) && shipVal > 0 ? shipVal : 0;
+
+      const subtotalCny = goodsCny + shippingCny;
+      const feeCny = subtotalCny * (cnyFeeRate / 100);
+      const totalCny = subtotalCny + feeCny;
+
+      const subtotalTwd = subtotalCny * rates.cnyToTwd;
+      const feeTwd = feeCny * rates.cnyToTwd;
+      const totalTwd = totalCny * rates.cnyToTwd;
+
+      resCnySub.textContent = `¥ ${formatNum(subtotalCny, 2)}`;
+      resCnySubTwd.textContent = `NT$ ${formatNum(Math.round(subtotalTwd), 0)}`;
+
+      resCnyFee.textContent = `¥ ${formatNum(feeCny, 2)}`;
+      resCnyFeeTwd.textContent = `NT$ ${formatNum(Math.round(feeTwd), 0)}`;
+
+      resCnyTotalTwd.textContent = `NT$ ${formatNum(Math.round(totalTwd), 0)}`;
+      resCnyTotal.textContent = `¥ ${formatNum(totalCny, 2)}`;
+
+      // 商品 + 運費超過台幣 2,000 元顯示關稅提醒
+      customsAlert.classList.toggle("show", subtotalTwd > 2000);
+    }
+
+    function calculateAll() {
+      calculateJpy();
+      calculateCny();
+    }
+
+    function updateJpyLabels() {
+      const modeText = jpyCalcMode === "add" ? "未稅" : "含稅";
       jpyLabel.textContent = `輸入日幣（${modeText}）`;
-      twdLabel.textContent = `或輸入台幣（${modeText}）`;
-      taxResultLabel.textContent = calcMode === "add"
-        ? `消費稅額 (${taxRate}%)`
-        : `內含稅額 / 退稅參考 (${taxRate}%)`;
+      jpyTwdLabel.textContent = `或輸入台幣（${modeText}）`;
+      jpyTaxResultLabel.textContent = jpyCalcMode === "add"
+        ? `消費稅額 (${jpyTaxRate}%)`
+        : `內含稅額 / 退稅參考 (${jpyTaxRate}%)`;
     }
 
     // ================= 事件監聽 =================
-    document.getElementById("modeGroup").addEventListener("click", (e) => {
-      const btn = e.target.closest(".seg-btn");
+    document.getElementById("mainTabs").addEventListener("click", (e) => {
+      const btn = e.target.closest(".tab-btn");
       if (!btn) return;
-      document.querySelectorAll("#modeGroup .seg-btn").forEach(b => b.classList.remove("active"));
+      activeTab = btn.dataset.tab;
+
+      document.querySelectorAll("#mainTabs .tab-btn").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
-      calcMode = btn.dataset.mode;
-      updateLabels();
-      calculate();
+
+      document.getElementById("panelJpy").classList.toggle("active", activeTab === "jpy");
+      document.getElementById("panelCny").classList.toggle("active", activeTab === "cny");
+      document.body.classList.toggle("theme-cny", activeTab === "cny");
+
+      renderRateDisplay();
     });
 
-    document.getElementById("taxGroup").addEventListener("click", (e) => {
+    document.getElementById("jpyModeGroup").addEventListener("click", (e) => {
       const btn = e.target.closest(".seg-btn");
       if (!btn) return;
-      document.querySelectorAll("#taxGroup .seg-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll("#jpyModeGroup .seg-btn").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
-      taxRate = Number(btn.dataset.tax);
-      updateLabels();
-      calculate();
+      jpyCalcMode = btn.dataset.mode;
+      updateJpyLabels();
+      calculateJpy();
+    });
+
+    document.getElementById("jpyTaxGroup").addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-btn");
+      if (!btn) return;
+      document.querySelectorAll("#jpyTaxGroup .seg-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      jpyTaxRate = Number(btn.dataset.tax);
+      updateJpyLabels();
+      calculateJpy();
+    });
+
+    document.getElementById("cnyFeeGroup").addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-btn");
+      if (!btn) return;
+      document.querySelectorAll("#cnyFeeGroup .seg-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      cnyFeeRate = Number(btn.dataset.fee);
+      cnyFeeResultLabel.textContent = `付款手續費 (${cnyFeeRate}%)`;
+      calculateCny();
     });
 
     inputJpy.addEventListener("input", () => {
-      lastEdited = "jpy";
-      calculate();
+      jpyLastEdited = "jpy";
+      calculateJpy();
     });
 
-    inputTwd.addEventListener("input", () => {
-      lastEdited = "twd";
-      calculate();
+    inputJpyTwd.addEventListener("input", () => {
+      jpyLastEdited = "twd";
+      calculateJpy();
     });
+
+    inputCny.addEventListener("input", () => {
+      cnyLastEdited = "cny";
+      calculateCny();
+    });
+
+    inputCnyTwd.addEventListener("input", () => {
+      cnyLastEdited = "twd";
+      calculateCny();
+    });
+
+    inputCnyShipping.addEventListener("input", calculateCny);
 
     manualRefreshBtn.addEventListener("click", () => {
       const slotInfo = getSlotInfo();
-      fetchRate(slotInfo.activeSlotId, true);
+      fetchRates(slotInfo.activeSlotId, true);
     });
 
     // ================= 初始化 =================
-    updateLabels();
+    updateJpyLabels();
     checkScheduleAndSync();
-
-    // 若網頁一直開著，每分鐘檢查一次是否跨入新的白天排程時段
     setInterval(checkScheduleAndSync, 60 * 1000);
   </script>
 </body>

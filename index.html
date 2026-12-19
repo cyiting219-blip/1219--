@@ -16,6 +16,7 @@
       --muted: #64748b;
       --border: #e2e8f0;
       --success: #16a34a;
+      --danger: #dc2626;
       --warning: #d97706;
       --warn-bg: #fffbeb;
       --warn-border: #fde68a;
@@ -338,6 +339,86 @@
       display: block;
     }
 
+    /* 台幣走勢線圖卡片 */
+    .chart-card {
+      margin-top: 20px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .chart-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .chart-hover-info {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 2px;
+      min-height: 1.2em;
+    }
+
+    .chart-delta {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .chart-delta.up {
+      background: #fef2f2;
+      color: var(--danger);
+    }
+
+    .chart-delta.down {
+      background: #f0fdf4;
+      color: var(--success);
+    }
+
+    .chart-svg-wrap {
+      width: 100%;
+      margin: 6px 0;
+    }
+
+    .chart-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      overflow: visible;
+    }
+
+    .chart-point {
+      cursor: pointer;
+      transition: r 0.15s;
+    }
+
+    .chart-point:hover {
+      r: 5.5;
+    }
+
+    .chart-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
     .schedule-note {
       margin-top: 16px;
       text-align: center;
@@ -520,6 +601,22 @@
       </div>
     </div>
 
+    <!-- ================= 台幣走勢線圖 ================= -->
+    <div class="chart-card">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title" id="chartTitle">📈 台幣兌日幣走勢（1 JPY → TWD）</div>
+          <div class="chart-hover-info" id="chartHoverInfo">點擊或移動至圓點可查看各時段匯率</div>
+        </div>
+        <div class="chart-delta" id="chartDelta">--</div>
+      </div>
+      <div class="chart-svg-wrap" id="chartContainer"></div>
+      <div class="chart-footer">
+        <span id="chartRangeText">高：-- / 低：--</span>
+        <span id="chartCountText">已記錄 0 筆</span>
+      </div>
+    </div>
+
     <div class="schedule-note">
       排程設定：每日白天 12 小時內固定更新 5 次（08:00、11:00、14:00、17:00、20:00）
     </div>
@@ -528,22 +625,21 @@
   <script>
     // ================= 設定區 =================
     const API_KEY = "e16d841cf6241dcf5475f70d";
-    // 以 TWD 為基準，單次呼叫即可同時取得 JPY 與 CNY 匯率
     const API_URL = `https://v6.exchangerate-api.com/v6/${API_KEY}/latest/TWD`;
     const CACHE_KEY = "fx_jpy_cny_twd_cache_v2";
+    const HISTORY_KEY = "fx_jpy_cny_twd_history_v1";
+    const MAX_HISTORY_POINTS = 35; // 約保留 7 天（每日 5 次）
     const FALLBACK_RATES = { jpyToTwd: 0.215, cnyToTwd: 4.50 };
     const DAYTIME_SLOTS = [8, 11, 14, 17, 20];
 
     // ================= 狀態區 =================
     let rates = { ...FALLBACK_RATES };
-    let activeTab = "jpy"; // "jpy" | "cny"
+    let activeTab = "jpy";
 
-    // 日本狀態
     let jpyCalcMode = "add";
     let jpyTaxRate = 10;
     let jpyLastEdited = "jpy";
 
-    // 淘寶狀態
     let cnyFeeRate = 4.5;
     let cnyLastEdited = "cny";
 
@@ -580,12 +676,29 @@
     const resCnyTotal = document.getElementById("resCnyTotal");
     const customsAlert = document.getElementById("customsAlert");
 
+    // 走勢圖 DOM
+    const chartTitle = document.getElementById("chartTitle");
+    const chartHoverInfo = document.getElementById("chartHoverInfo");
+    const chartDelta = document.getElementById("chartDelta");
+    const chartContainer = document.getElementById("chartContainer");
+    const chartRangeText = document.getElementById("chartRangeText");
+    const chartCountText = document.getElementById("chartCountText");
+
     // ================= 排程與快取 =================
     function formatLocalDate(date) {
       const y = date.getFullYear();
       const m = String(date.getMonth() + 1).padStart(2, "0");
       const d = String(date.getDate()).padStart(2, "0");
       return `${y}-${m}-${d}`;
+    }
+
+    function formatShortDateTime(isoStr) {
+      const d = new Date(isoStr);
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      const h = String(d.getHours()).padStart(2, "0");
+      const min = String(d.getMinutes()).padStart(2, "0");
+      return `${m}/${day} ${h}:${min}`;
     }
 
     function formatTime(date) {
@@ -644,6 +757,36 @@
       }
     }
 
+    function loadHistory() {
+      try {
+        const raw = localStorage.getItem(HISTORY_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function recordHistory(entry) {
+      const history = loadHistory();
+      const last = history[history.length - 1];
+
+      // 同一排程時段若手動重整，更新該時段數值而非重複堆疊
+      if (last && last.slotId === entry.slotId) {
+        history[history.length - 1] = entry;
+      } else {
+        history.push(entry);
+      }
+
+      const trimmed = history.slice(-MAX_HISTORY_POINTS);
+      try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(trimmed));
+      } catch (e) {
+        console.warn("無法寫入歷史紀錄：", e);
+      }
+      renderChart();
+    }
+
     function renderRateDisplay() {
       if (activeTab === "jpy") {
         rateDisplay.textContent = `1 JPY ≈ ${rates.jpyToTwd.toFixed(4)} TWD`;
@@ -652,6 +795,147 @@
       }
     }
 
+    // ================= 繪製台幣走勢線圖（純 SVG） =================
+    function renderChart() {
+      const history = loadHistory();
+      const isJpy = activeTab === "jpy";
+      const key = isJpy ? "jpyToTwd" : "cnyToTwd";
+      const unitLabel = isJpy ? "1 JPY → TWD" : "1 CNY → TWD";
+      const themeColor = isJpy ? "#2563eb" : "#ea580c";
+
+      chartTitle.textContent = isJpy
+        ? "📈 台幣兌日幣走勢（1 JPY → TWD）"
+        : "📈 台幣兌人民幣走勢（1 CNY → TWD）";
+
+      chartCountText.textContent = `已記錄 ${history.length} 筆（上限 ${MAX_HISTORY_POINTS} 筆）`;
+
+      if (history.length === 0) {
+        chartContainer.innerHTML = `<div style="text-align:center;color:#64748b;font-size:0.82rem;padding:28px 0;">尚無歷史紀錄，等待首次抓取匯率...</div>`;
+        chartRangeText.textContent = "高：-- / 低：--";
+        chartDelta.textContent = "--";
+        chartDelta.className = "chart-delta";
+        return;
+      }
+
+      const values = history.map((h) => h[key]);
+      const minVal = Math.min(...values);
+      const maxVal = Math.max(...values);
+      const latest = values[values.length - 1];
+      const first = values[0];
+
+      chartRangeText.textContent = `高：${maxVal.toFixed(4)} / 低：${minVal.toFixed(4)}`;
+
+      // 漲跌計算
+      if (history.length >= 2) {
+        const diff = latest - first;
+        const sign = diff > 0 ? "+" : "";
+        chartDelta.textContent = `${sign}${diff.toFixed(4)}`;
+        chartDelta.className = "chart-delta" + (diff > 0 ? " up" : diff < 0 ? " down" : "");
+      } else {
+        chartDelta.textContent = "累積中";
+        chartDelta.className = "chart-delta";
+      }
+
+      // SVG 座標設定
+      const W = 400;
+      const H = 150;
+      const padLeft = 48;
+      const padRight = 14;
+      const padTop = 16;
+      const padBottom = 26;
+      const plotW = W - padLeft - padRight;
+      const plotH = H - padTop - padBottom;
+
+      // 避免所有數值相同時除以 0
+      const paddingVal = maxVal === minVal ? (isJpy ? 0.002 : 0.02) : (maxVal - minVal) * 0.15;
+      const yMin = minVal - paddingVal;
+      const yMax = maxVal + paddingVal;
+      const ySpan = yMax - yMin;
+
+      const points = history.map((item, idx) => {
+        const x = history.length === 1
+          ? padLeft + plotW / 2
+          : padLeft + (idx / (history.length - 1)) * plotW;
+        const y = padTop + ((yMax - item[key]) / ySpan) * plotH;
+        return { x, y, val: item[key], time: formatShortDateTime(item.fetchedAt) };
+      });
+
+      const yMid = (yMax + yMin) / 2;
+      const gridLines = [
+        { y: padTop, label: yMax.toFixed(4) },
+        { y: padTop + plotH / 2, label: yMid.toFixed(4) },
+        { y: padTop + plotH, label: yMin.toFixed(4) }
+      ];
+
+      let linePath = "";
+      let areaPath = "";
+      if (points.length >= 2) {
+        linePath = points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
+        areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
+      }
+
+      const xLabels = points.length === 1
+        ? [{ x: points[0].x, text: points[0].time, anchor: "middle" }]
+        : [
+            { x: points[0].x, text: points[0].time, anchor: "start" },
+            { x: points[points.length - 1].x, text: points[points.length - 1].time, anchor: "end" }
+          ];
+
+      const gradId = isJpy ? "gradJpy" : "gradCny";
+
+      chartContainer.innerHTML = `
+        <svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${unitLabel} 走勢圖">
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${themeColor}" stop-opacity="0.22" />
+              <stop offset="100%" stop-color="${themeColor}" stop-opacity="0.01" />
+            </linearGradient>
+          </defs>
+
+          ${gridLines.map((g) => `
+            <line x1="${padLeft}" y1="${g.y}" x2="${W - padRight}" y2="${g.y}" stroke="#e2e8f0" stroke-dasharray="3 3" stroke-width="1" />
+            <text x="${padLeft - 6}" y="${g.y + 3}" text-anchor="end" font-size="9.5" fill="#64748b">${g.label}</text>
+          `).join("")}
+
+          ${areaPath ? `<path d="${areaPath}" fill="url(#${gradId})" />` : ""}
+          ${linePath ? `<path d="${linePath}" fill="none" stroke="${themeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />` : ""}
+
+          ${points.map((p, idx) => `
+            <circle
+              class="chart-point"
+              cx="${p.x.toFixed(1)}"
+              cy="${p.y.toFixed(1)}"
+              r="${idx === points.length - 1 ? 4.5 : 3.2}"
+              fill="${idx === points.length - 1 ? themeColor : "#ffffff"}"
+              stroke="${themeColor}"
+              stroke-width="2"
+              data-time="${p.time}"
+              data-val="${p.val.toFixed(4)}"
+            />
+          `).join("")}
+
+          ${xLabels.map((xl) => `
+            <text x="${xl.x.toFixed(1)}" y="${H - 6}" text-anchor="${xl.anchor}" font-size="9.5" fill="#64748b">${xl.text}</text>
+          `).join("")}
+        </svg>
+      `;
+
+      // 綁定圓點滑鼠／點擊檢視事件
+      const defaultMsg = history.length === 1
+        ? "已記錄首筆匯率，後續排程更新後將自動連線"
+        : `最新：${points[points.length - 1].time}（${latest.toFixed(4)} TWD）`;
+      chartHoverInfo.textContent = defaultMsg;
+
+      chartContainer.querySelectorAll(".chart-point").forEach((dot) => {
+        const showInfo = () => {
+          chartHoverInfo.textContent = `${dot.dataset.time}：${unitLabel.split(" ")[0]} ${unitLabel.split(" ")[1]} ≈ ${dot.dataset.val} TWD`;
+        };
+        dot.addEventListener("mouseenter", showInfo);
+        dot.addEventListener("click", showInfo);
+      });
+    }
+
+    // ================= 抓取匯率 =================
     async function fetchRates(slotId, isManual = false) {
       manualRefreshBtn.disabled = true;
       statusText.textContent = "正在更新最新匯率...";
@@ -683,6 +967,7 @@
 
         rates = { jpyToTwd, cnyToTwd };
         saveCache(cacheData);
+        recordHistory(cacheData);
         updateRateUI(cacheData, true, isManual ? "手動更新完成" : "已依排程更新");
         calculateAll();
       } catch (err) {
@@ -698,6 +983,7 @@
           statusText.textContent = "連線失敗，目前使用備用匯率";
         }
         calculateAll();
+        renderChart();
       } finally {
         manualRefreshBtn.disabled = false;
       }
@@ -721,6 +1007,12 @@
         rates = { jpyToTwd: cache.jpyToTwd, cnyToTwd: cache.cnyToTwd };
         updateRateUI(cache, true, "使用本時段快取");
         calculateAll();
+        // 若升級版本前已有快取但尚無歷史紀錄，先補入一筆
+        if (loadHistory().length === 0) {
+          recordHistory(cache);
+        } else {
+          renderChart();
+        }
       }
 
       if (!cache || cache.slotId !== slotInfo.activeSlotId) {
@@ -822,7 +1114,6 @@
       resCnyTotalTwd.textContent = `NT$ ${formatNum(Math.round(totalTwd), 0)}`;
       resCnyTotal.textContent = `¥ ${formatNum(totalCny, 2)}`;
 
-      // 商品 + 運費超過台幣 2,000 元顯示關稅提醒
       customsAlert.classList.toggle("show", subtotalTwd > 2000);
     }
 
@@ -854,6 +1145,7 @@
       document.body.classList.toggle("theme-cny", activeTab === "cny");
 
       renderRateDisplay();
+      renderChart();
     });
 
     document.getElementById("jpyModeGroup").addEventListener("click", (e) => {

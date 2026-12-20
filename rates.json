@@ -1,7 +1,7 @@
 {
-  "updatedAt": "2026-12-19T16:09:17.455Z",
+  "updatedAt": "2026-12-20T02:37:07.099Z",
   "latest": {
-    "jpyToTwd": 0.204712,
+    "jpyToTwd": 0.204746,
     "cnyToTwd": 4.928536
   },
   "history": [
@@ -14,6 +14,11 @@
       "jpyToTwd": 0.204712,
       "cnyToTwd": 4.928536,
       "fetchedAt": "2026-12-19T16:09:17.455Z"
+    },
+    {
+      "jpyToTwd": 0.204746,
+      "cnyToTwd": 4.928536,
+      "fetchedAt": "2026-12-20T02:37:07.099Z"
     }
   ]
 }
